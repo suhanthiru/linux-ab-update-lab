@@ -1,0 +1,21 @@
+go test ./...
+?   	github.com/suhanthiru/linux-ab-update-lab/cmd/updatelab	[no test files]
+?   	github.com/suhanthiru/linux-ab-update-lab/internal/atomicfile	[no test files]
+ok  	github.com/suhanthiru/linux-ab-update-lab/internal/device	0.251s
+?   	github.com/suhanthiru/linux-ab-update-lab/internal/lab	[no test files]
+ok  	github.com/suhanthiru/linux-ab-update-lab/internal/release	(cached)
+go vet ./...
+go test -race ./...
+?   	github.com/suhanthiru/linux-ab-update-lab/cmd/updatelab	[no test files]
+?   	github.com/suhanthiru/linux-ab-update-lab/internal/atomicfile	[no test files]
+ok  	github.com/suhanthiru/linux-ab-update-lab/internal/device	(cached)
+?   	github.com/suhanthiru/linux-ab-update-lab/internal/lab	[no test files]
+ok  	github.com/suhanthiru/linux-ab-update-lab/internal/release	(cached)
+mkdir -p bin
+go build -o bin/updatelab ./cmd/updatelab
+./bin/updatelab demo -out results/local
+demo results written to results/local
+./bin/updatelab benchmark -trials 2 -size 1048576 -interrupt-after 393216 -read-delay 0 -out results/local
+benchmark results written to results/local
+./bin/updatelab crash-matrix -out results/local
+crash-matrix results written to results/local

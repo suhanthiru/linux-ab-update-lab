@@ -1,0 +1,5 @@
+/bin/
+/.lab/
+/results/local/
+*.part
+*.signer-key

@@ -1,0 +1,163 @@
+{
+  "interrupted_transfer": {
+    "state": {
+      "schema": 1,
+      "generation": 2,
+      "phase": "downloading",
+      "active_slot": "A",
+      "confirmed": {
+        "slot": "A",
+        "version": "factory",
+        "sequence": 0,
+        "size_bytes": 61,
+        "sha256": "90236dac433de76013336313cde1943557c4aa3f76871a819c805724d9628c39"
+      },
+      "candidate": {
+        "slot": "B",
+        "version": "v2",
+        "sequence": 2,
+        "size_bytes": 524288,
+        "sha256": "dadef37d71536f6d0dc5d0386eaa2672271c3a042f34253dc6c6bba352ae5ade"
+      },
+      "last_outcome": "in-progress"
+    },
+    "downloaded_bytes": 131072,
+    "resume_offset": 0,
+    "already_current": false
+  },
+  "resumed_transfer": {
+    "state": {
+      "schema": 1,
+      "generation": 7,
+      "phase": "confirmed",
+      "active_slot": "B",
+      "confirmed": {
+        "slot": "B",
+        "version": "v2",
+        "sequence": 2,
+        "size_bytes": 524288,
+        "sha256": "dadef37d71536f6d0dc5d0386eaa2672271c3a042f34253dc6c6bba352ae5ade"
+      },
+      "last_outcome": "health-confirmed"
+    },
+    "downloaded_bytes": 393216,
+    "resume_offset": 131072,
+    "already_current": false
+  },
+  "first_wave_health_gate": [
+    {
+      "device": "device-01",
+      "outcome": "confirmed",
+      "phase": "confirmed",
+      "confirmed_version": "v2",
+      "downloaded_bytes": 524288
+    },
+    {
+      "device": "device-02",
+      "outcome": "rolled_back",
+      "phase": "rolled_back",
+      "confirmed_version": "factory",
+      "downloaded_bytes": 524288
+    },
+    {
+      "device": "device-03",
+      "outcome": "held_by_canary_gate",
+      "phase": "confirmed",
+      "confirmed_version": "factory",
+      "downloaded_bytes": 0
+    },
+    {
+      "device": "device-04",
+      "outcome": "held_by_canary_gate",
+      "phase": "confirmed",
+      "confirmed_version": "factory",
+      "downloaded_bytes": 0
+    },
+    {
+      "device": "device-05",
+      "outcome": "held_by_canary_gate",
+      "phase": "confirmed",
+      "confirmed_version": "factory",
+      "downloaded_bytes": 0
+    },
+    {
+      "device": "device-06",
+      "outcome": "held_by_canary_gate",
+      "phase": "confirmed",
+      "confirmed_version": "factory",
+      "downloaded_bytes": 0
+    },
+    {
+      "device": "device-07",
+      "outcome": "held_by_canary_gate",
+      "phase": "confirmed",
+      "confirmed_version": "factory",
+      "downloaded_bytes": 0
+    },
+    {
+      "device": "device-08",
+      "outcome": "held_by_canary_gate",
+      "phase": "confirmed",
+      "confirmed_version": "factory",
+      "downloaded_bytes": 0
+    }
+  ],
+  "retry_wave": [
+    {
+      "device": "device-01",
+      "outcome": "already_current",
+      "phase": "confirmed",
+      "confirmed_version": "v2",
+      "downloaded_bytes": 0
+    },
+    {
+      "device": "device-02",
+      "outcome": "confirmed",
+      "phase": "confirmed",
+      "confirmed_version": "v2",
+      "downloaded_bytes": 524288
+    },
+    {
+      "device": "device-03",
+      "outcome": "confirmed",
+      "phase": "confirmed",
+      "confirmed_version": "v2",
+      "downloaded_bytes": 524288
+    },
+    {
+      "device": "device-04",
+      "outcome": "confirmed",
+      "phase": "confirmed",
+      "confirmed_version": "v2",
+      "downloaded_bytes": 524288
+    },
+    {
+      "device": "device-05",
+      "outcome": "confirmed",
+      "phase": "confirmed",
+      "confirmed_version": "v2",
+      "downloaded_bytes": 524288
+    },
+    {
+      "device": "device-06",
+      "outcome": "confirmed",
+      "phase": "confirmed",
+      "confirmed_version": "v2",
+      "downloaded_bytes": 524288
+    },
+    {
+      "device": "device-07",
+      "outcome": "confirmed",
+      "phase": "confirmed",
+      "confirmed_version": "v2",
+      "downloaded_bytes": 524288
+    },
+    {
+      "device": "device-08",
+      "outcome": "confirmed",
+      "phase": "confirmed",
+      "confirmed_version": "v2",
+      "downloaded_bytes": 524288
+    }
+  ]
+}

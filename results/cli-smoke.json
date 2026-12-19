@@ -1,0 +1,12 @@
+{
+  "separate_loopback_server": true,
+  "fixture_bytes": 524288,
+  "failed_health_exit_code": 1,
+  "after_failed_health_phase": "rolled_back",
+  "after_recover_slot": "A",
+  "competing_process_exit_code": 1,
+  "competing_process_result": "another process holds the device lock",
+  "after_retry_slot": "B",
+  "after_retry_version": "v2",
+  "repeat_update_downloaded_bytes": 0
+}

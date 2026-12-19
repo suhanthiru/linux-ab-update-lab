@@ -1,0 +1,131 @@
+{
+  "machine": {
+    "go": "go1.26.12",
+    "os": "linux",
+    "architecture": "amd64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "gomaxprocs": 2,
+    "logical_cpu": 9,
+    "filesystem_magic": "0x1021994",
+    "kernel_release": "6.18.64"
+  },
+  "cases": [
+    {
+      "point": "download-recorded",
+      "exit_code": 86,
+      "phase_observed_after_exit": "downloading",
+      "active_slot_after_exit": "A",
+      "phase_after_recovery": "downloading",
+      "active_slot_after_recovery": "A",
+      "confirmed_version_after_recovery": "factory",
+      "recovery_process_ms": 12.23626,
+      "retry_bytes": 524288,
+      "confirmed_version_after_retry": "v2",
+      "idempotent_recovery": true
+    },
+    {
+      "point": "partial-persisted",
+      "exit_code": 86,
+      "phase_observed_after_exit": "downloading",
+      "active_slot_after_exit": "A",
+      "phase_after_recovery": "downloading",
+      "active_slot_after_recovery": "A",
+      "confirmed_version_after_recovery": "factory",
+      "recovery_process_ms": 15.081109,
+      "retry_bytes": 393216,
+      "confirmed_version_after_retry": "v2",
+      "idempotent_recovery": true
+    },
+    {
+      "point": "verified-recorded",
+      "exit_code": 86,
+      "phase_observed_after_exit": "verified",
+      "active_slot_after_exit": "A",
+      "phase_after_recovery": "verified",
+      "active_slot_after_recovery": "A",
+      "confirmed_version_after_recovery": "factory",
+      "recovery_process_ms": 23.513319,
+      "retry_bytes": 0,
+      "confirmed_version_after_retry": "v2",
+      "idempotent_recovery": true
+    },
+    {
+      "point": "slot-renamed",
+      "exit_code": 86,
+      "phase_observed_after_exit": "verified",
+      "active_slot_after_exit": "A",
+      "phase_after_recovery": "verified",
+      "active_slot_after_recovery": "A",
+      "confirmed_version_after_recovery": "factory",
+      "recovery_process_ms": 8.414312,
+      "retry_bytes": 0,
+      "confirmed_version_after_retry": "v2",
+      "idempotent_recovery": true
+    },
+    {
+      "point": "staged-recorded",
+      "exit_code": 86,
+      "phase_observed_after_exit": "staged",
+      "active_slot_after_exit": "A",
+      "phase_after_recovery": "rolled_back",
+      "active_slot_after_recovery": "A",
+      "confirmed_version_after_recovery": "factory",
+      "recovery_process_ms": 9.410348,
+      "retry_bytes": 524288,
+      "confirmed_version_after_retry": "v2",
+      "idempotent_recovery": true
+    },
+    {
+      "point": "pending-recorded",
+      "exit_code": 86,
+      "phase_observed_after_exit": "pending_activation",
+      "active_slot_after_exit": "A",
+      "phase_after_recovery": "rolled_back",
+      "active_slot_after_recovery": "A",
+      "confirmed_version_after_recovery": "factory",
+      "recovery_process_ms": 15.307253,
+      "retry_bytes": 524288,
+      "confirmed_version_after_retry": "v2",
+      "idempotent_recovery": true
+    },
+    {
+      "point": "trial-recorded",
+      "exit_code": 86,
+      "phase_observed_after_exit": "trial",
+      "active_slot_after_exit": "B",
+      "phase_after_recovery": "rolled_back",
+      "active_slot_after_recovery": "A",
+      "confirmed_version_after_recovery": "factory",
+      "recovery_process_ms": 6.766882,
+      "retry_bytes": 524288,
+      "confirmed_version_after_retry": "v2",
+      "idempotent_recovery": true
+    },
+    {
+      "point": "health-passed",
+      "exit_code": 86,
+      "phase_observed_after_exit": "trial",
+      "active_slot_after_exit": "B",
+      "phase_after_recovery": "rolled_back",
+      "active_slot_after_recovery": "A",
+      "confirmed_version_after_recovery": "factory",
+      "recovery_process_ms": 9.261866,
+      "retry_bytes": 524288,
+      "confirmed_version_after_retry": "v2",
+      "idempotent_recovery": true
+    },
+    {
+      "point": "confirmed-recorded",
+      "exit_code": 86,
+      "phase_observed_after_exit": "confirmed",
+      "active_slot_after_exit": "B",
+      "phase_after_recovery": "confirmed",
+      "active_slot_after_recovery": "B",
+      "confirmed_version_after_recovery": "v2",
+      "recovery_process_ms": 10.726572,
+      "retry_bytes": 0,
+      "confirmed_version_after_retry": "v2",
+      "idempotent_recovery": true
+    }
+  ]
+}
