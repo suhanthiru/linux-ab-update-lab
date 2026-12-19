@@ -20,6 +20,9 @@ const CrashExitCode = 86
 type matrixRow struct {
 	Point             string       `json:"point"`
 	ExitCode          int          `json:"exit_code"`
+	ExitSignal        string       `json:"exit_signal,omitempty"`
+	BaselineSlot      device.Slot  `json:"baseline_slot,omitempty"`
+	BaselineVersion   string       `json:"baseline_version,omitempty"`
 	CrashPhase        device.Phase `json:"phase_observed_after_exit"`
 	CrashSlot         device.Slot  `json:"active_slot_after_exit"`
 	RecoveryPhase     device.Phase `json:"phase_after_recovery"`
@@ -60,14 +63,14 @@ func Matrix(ctx context.Context, out string) error {
 }
 
 func runCrashCase(ctx context.Context, exe, dist, root string, verifier []byte, point string) (matrixRow, error) {
-	profile := release.TransferProfile{}
-	if point == "partial-persisted" {
-		profile.InterruptFirstAfter = 128 << 10
-	}
-	server := httptest.NewServer(release.Handler(dist, profile))
+	server := httptest.NewServer(release.Handler(dist, checkpointTransfer(point)))
 	defer server.Close()
 	store := device.Store{Root: filepath.Join(root, point)}
 	if err := store.Init(verifier); err != nil {
+		return matrixRow{}, err
+	}
+	before, err := store.Status()
+	if err != nil {
 		return matrixRow{}, err
 	}
 	args := []string{"update", "-device", store.Root, "-origin", server.URL}
@@ -76,6 +79,21 @@ func runCrashCase(ctx context.Context, exe, dist, root string, verifier []byte, 
 	if !errors.As(err, &failure) || failure.ExitCode() != CrashExitCode {
 		return matrixRow{}, fmt.Errorf("%s did not terminate as expected: %v (output: %s)", point, err, log)
 	}
+	row, err := recoverAndCheck(ctx, exe, args, store, point, before.Confirmed)
+	row.ExitCode = failure.ExitCode()
+	return row, err
+}
+
+func checkpointTransfer(point string) release.TransferProfile {
+	if point == "partial-persisted" {
+		return release.TransferProfile{InterruptFirstAfter: 128 << 10}
+	}
+	return release.TransferProfile{}
+}
+
+func recoverAndCheck(
+	ctx context.Context, exe string, args []string, store device.Store, point string, baseline device.Installation,
+) (matrixRow, error) {
 	crash, err := store.Status()
 	if err != nil {
 		return matrixRow{}, err
@@ -89,7 +107,7 @@ func runCrashCase(ctx context.Context, exe, dist, root string, verifier []byte, 
 	if err != nil {
 		return matrixRow{}, err
 	}
-	wantPhase, wantSlot, wantVersion, wantRetryBytes := crashExpectations(point)
+	wantPhase, wantSlot, wantVersion, wantRetryBytes := crashExpectations(point, baseline)
 	if recovered.ActiveSlot != wantSlot || recovered.Phase != wantPhase ||
 		recovered.Confirmed.Version != wantVersion || recovered.ActiveSlot != recovered.Confirmed.Slot {
 		return matrixRow{}, fmt.Errorf("%s unexpected recovered checkpoint: %+v", point, recovered)
@@ -101,8 +119,9 @@ func runCrashCase(ctx context.Context, exe, dist, root string, verifier []byte, 
 	if recovered.Generation != again.Generation {
 		return matrixRow{}, fmt.Errorf("%s repeated recovery advanced the generation", point)
 	}
+	targetSlot := otherSlot(baseline.Slot)
 	if recovered.Phase == device.RolledBack {
-		for _, removed := range []string{"slots/B/payload.bin", "scratch/download.part"} {
+		for _, removed := range []string{filepath.Join("slots", string(targetSlot), "payload.bin"), "scratch/download.part"} {
 			if _, err := os.Stat(filepath.Join(store.Root, removed)); !errors.Is(err, os.ErrNotExist) {
 				return matrixRow{}, fmt.Errorf("%s left rollback file %s", point, removed)
 			}
@@ -116,30 +135,38 @@ func runCrashCase(ctx context.Context, exe, dist, root string, verifier []byte, 
 	if err := json.Unmarshal(output, &final); err != nil {
 		return matrixRow{}, err
 	}
-	if final.State.Phase != device.Confirmed || final.State.ActiveSlot != "B" ||
+	if final.State.Phase != device.Confirmed || final.State.ActiveSlot != targetSlot ||
 		final.State.Confirmed.Version != "v2" || final.DownloadedBytes != wantRetryBytes {
 		return matrixRow{}, fmt.Errorf("%s unexpected retry result: %+v", point, final)
 	}
 	return matrixRow{
-		Point: point, ExitCode: failure.ExitCode(), CrashPhase: crash.Phase, CrashSlot: crash.ActiveSlot,
+		Point: point, BaselineSlot: baseline.Slot, BaselineVersion: baseline.Version,
+		CrashPhase: crash.Phase, CrashSlot: crash.ActiveSlot,
 		RecoveryPhase: recovered.Phase, RecoverySlot: recovered.ActiveSlot, RecoveryVersion: recovered.Confirmed.Version,
 		RecoverMS: millis(elapsed), RetryBytes: final.DownloadedBytes, RetryVersion: final.State.Confirmed.Version,
 		IdempotentRecover: true,
 	}, nil
 }
 
-func crashExpectations(point string) (device.Phase, device.Slot, string, int64) {
+func otherSlot(slot device.Slot) device.Slot {
+	if slot == "A" {
+		return "B"
+	}
+	return "A"
+}
+
+func crashExpectations(point string, baseline device.Installation) (device.Phase, device.Slot, string, int64) {
 	switch point {
 	case "download-recorded":
-		return device.Downloading, "A", "factory", 512 << 10
+		return device.Downloading, baseline.Slot, baseline.Version, 512 << 10
 	case "partial-persisted":
-		return device.Downloading, "A", "factory", 384 << 10
+		return device.Downloading, baseline.Slot, baseline.Version, 384 << 10
 	case "verified-recorded", "slot-renamed":
-		return device.Verified, "A", "factory", 0
+		return device.Verified, baseline.Slot, baseline.Version, 0
 	case "confirmed-recorded":
-		return device.Confirmed, "B", "v2", 0
+		return device.Confirmed, otherSlot(baseline.Slot), "v2", 0
 	default:
-		return device.RolledBack, "A", "factory", 512 << 10
+		return device.RolledBack, baseline.Slot, baseline.Version, 512 << 10
 	}
 }
 

@@ -1,0 +1,1 @@
+bin/updatelab-linux-arm64: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, Go BuildID=ropKmZSYCqp67Ms-41mP/BGO1jJqJOj03xm1waLPH/o5DxUq45FVZa9bhvn1m1/kZH8gyBGOoMRzxZKZ78u, BuildID[sha1]=b2a35e577c435055b5bee99f6f20cd3d222051c4, with debug_info, not stripped

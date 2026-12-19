@@ -31,6 +31,7 @@ const usage = `Usage: updatelab COMMAND [flags]
   demo             Run the interruption and canary walkthrough
   benchmark        Compare resumed download with restart from zero
   crash-matrix     Terminate and restart child updaters at durable boundaries
+  system-validate  Exercise external SIGKILL, HTTPS, and alternating slots
 `
 
 func main() {
@@ -59,7 +60,7 @@ func run(ctx context.Context, args []string) error {
 		return showDevice(command, args)
 	case "update":
 		return update(ctx, args)
-	case "demo", "crash-matrix", "benchmark":
+	case "demo", "crash-matrix", "benchmark", "system-validate":
 		return experiment(ctx, command, args)
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", command, usage)
@@ -97,11 +98,16 @@ func serve(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	dir := flags.String("dir", "", "published release directory")
 	address := flags.String("listen", "127.0.0.1:8080", "loopback listen address")
+	cert := flags.String("tls-cert", "", "TLS certificate PEM")
+	key := flags.String("tls-key", "", "TLS private key PEM")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *dir == "" {
 		return errors.New("-dir is required")
+	}
+	if (*cert == "") != (*key == "") {
+		return errors.New("provide both -tls-cert and -tls-key")
 	}
 	if _, err := os.Stat(filepath.Join(*dir, release.MetadataFilename)); err != nil {
 		return err
@@ -122,7 +128,11 @@ func serve(ctx context.Context, args []string) error {
 		Handler:           release.Handler(*dir, release.TransferProfile{}),
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 20 * time.Second,
 	}
-	if err := printJSON(map[string]string{"origin": "http://" + listener.Addr().String()}); err != nil {
+	scheme := "http"
+	if *cert != "" {
+		scheme = "https"
+	}
+	if err := printJSON(map[string]string{"origin": scheme + "://" + listener.Addr().String()}); err != nil {
 		return err
 	}
 	shutdownDone := make(chan struct{})
@@ -133,7 +143,11 @@ func serve(ctx context.Context, args []string) error {
 		defer cancel()
 		server.Shutdown(grace)
 	}()
-	err = server.Serve(listener)
+	if *cert != "" {
+		err = server.ServeTLS(listener, *cert, *key)
+	} else {
+		err = server.Serve(listener)
+	}
 	if errors.Is(err, http.ErrServerClosed) {
 		<-shutdownDone
 		return nil
@@ -186,12 +200,14 @@ func update(ctx context.Context, args []string) error {
 	dir := flags.String("device", "", "device directory")
 	origin := flags.String("origin", "", "loopback fixture origin")
 	timeout := flags.Duration("timeout", 10*time.Second, "per-request timeout")
+	ca := flags.String("tls-ca", "", "local HTTPS CA PEM")
 	attempts := flags.Int("attempts", 1, "maximum attempts after interrupted transfers")
 	restart := flags.Bool("restart", false, "discard partial download on each attempt")
 	space := flags.Int64("space-limit", 0, "simulated size limit in bytes, or 0")
 	failHealth := flags.Bool("fail-health", false, "make the simulated candidate unhealthy")
 	healthDelay := flags.Duration("health-delay", 0, "mock health check delay")
 	terminate := flags.String("terminate-at", "", "simulated process termination checkpoint")
+	pause := flags.String("pause-at", "", "stop at a checkpoint for an external lab supervisor")
 	quiet := flags.Bool("quiet", false, "omit structured progress events on stderr")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -203,7 +219,21 @@ func update(ctx context.Context, args []string) error {
 	if *terminate != "" && !slices.Contains(device.BenchmarkPoints(), *terminate) {
 		return errors.New("unknown termination checkpoint")
 	}
-	client, err := release.NewClient(*origin, *timeout)
+	if *pause != "" && (!slices.Contains(device.BenchmarkPoints(), *pause) || *terminate != "" || *quiet) {
+		return errors.New("pause requires a known checkpoint, logging, and no internal termination")
+	}
+	var roots []byte
+	if *ca != "" {
+		var err error
+		roots, err = os.ReadFile(*ca)
+		if err != nil {
+			return err
+		}
+		if len(roots) == 0 {
+			return errors.New("local TLS CA file is empty")
+		}
+	}
+	client, err := release.NewClientWithCA(*origin, *timeout, roots)
 	if err != nil {
 		return err
 	}
@@ -215,6 +245,14 @@ func update(ctx context.Context, args []string) error {
 		Failpoint: func(point string) {
 			if point == *terminate {
 				os.Exit(lab.CrashExitCode)
+			}
+			if point == *pause {
+				// The supervisor observes the durable checkpoint event on stderr
+				// and uses SIGKILL. SIGSTOP prevents work after that checkpoint.
+				if err := syscall.Kill(os.Getpid(), syscall.SIGSTOP); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
+				}
 			}
 		},
 	}
@@ -277,11 +315,17 @@ func experiment(ctx context.Context, command string, args []string) error {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	out := flags.String("out", "results/local", "directory for measured output")
 	config := lab.BenchmarkConfig{}
+	work := flags.String("work-dir", "", "parent directory for temporary devices and fixtures")
+	passes := 0
 	if command == "benchmark" {
 		flags.IntVar(&config.Trials, "trials", 7, "paired trials")
 		flags.Int64Var(&config.Size, "size", 8<<20, "payload bytes")
 		flags.Int64Var(&config.InterruptAt, "interrupt-after", 3<<20, "bytes received before server disconnects")
 		flags.DurationVar(&config.Delay, "read-delay", 200*time.Microsecond, "local per-read pacing")
+		flags.BoolVar(&config.TLS, "tls", false, "use a locally trusted HTTPS fixture origin")
+	}
+	if command == "system-validate" {
+		flags.IntVar(&passes, "passes", 3, "passes over all external termination checkpoints")
 	}
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -293,7 +337,10 @@ func experiment(ctx context.Context, command string, args []string) error {
 	case "crash-matrix":
 		err = lab.Matrix(ctx, *out)
 	case "benchmark":
+		config.WorkDir = *work
 		err = lab.Benchmark(ctx, *out, config)
+	case "system-validate":
+		err = lab.SystemValidation(ctx, *out, *work, passes)
 	}
 	if err != nil {
 		return err

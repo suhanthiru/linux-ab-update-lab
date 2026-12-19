@@ -1,6 +1,42 @@
 # Benchmark and recovery results
 
-## Transfer comparison
+## Authenticated HTTPS on block-backed ext4
+
+Ten paired trials used a 16 MiB release with an interruption after 6 MiB. Both modes verified and activated the same signed release. The origin used loopback HTTPS with an ephemeral local certificate. The fixture files, partial downloads, slot files, and checkpoints lived on an ext4 volume mounted from `/dev/vdb`.
+
+| Measurement | Resume with HTTP Range | Restart from zero |
+|---|---:|---:|
+| Bytes received in the interrupted first attempt | 6,291,456 | 6,291,456 |
+| Bytes received on retry | 10,485,760 | 16,777,216 |
+| Total artifact bytes | **16,777,216 (16 MiB)** | **23,068,672 (22 MiB)** |
+| Median retry duration | 428.9 ms | 645.5 ms |
+| Median total duration | **665.6 ms** | **884.1 ms** |
+| Total duration range | 606.9–755.5 ms | 848.2–964.6 ms |
+
+The resumed path used **27.3% fewer artifact bytes** in all ten pairs and took 24.7% less time by median. The origin paced reads with a requested 200 μs delay and a 32 KiB maximum chunk. Timers cover handshakes and local updater work while transfers are active. Results apply to this workload and exclude transport headers and time between attempts. See the [trial CSV](results/ext4-https/transfer-benchmark.csv) and [raw run metadata](results/ext4-https/transfer-benchmark.json).
+
+### External SIGKILL and activation
+
+The supervisor sent **SIGKILL to 36 updater processes** at nine checkpoints. Eighteen cases started with confirmed slot A and eighteen with confirmed slot B. All **36/36** recovered the expected version and slot and passed an idempotence check before a healthy retry. Every healthy retry confirmed v2.
+
+The checkpoint tests recovered in 10.8 ms median across distinct phases, including CLI startup, with a 4.7–24.1 ms range. Trial health rollback restored the previous confirmed slot in 16 cases. Eight cases preserved downloading state, eight preserved verified state, and four retained an already committed v2. Four partial-file cases reused 128 KiB across a new process.
+
+In a separate service sequence, the same device confirmed 8/8 signed releases over HTTPS from separately launched fixture origin processes, alternating B, A, B, A, B, A, B, A. The first updater without the local CA was rejected with the factory checkpoint unchanged. The test wrote synchronized checkpoints on ext4 while the kernel remained running. See the [system test results](results/ext4-https/system-validation.json), [validation log](results/ext4-https/validation-output.txt), and [ARM64 cross-build output](results/ext4-https/arm64-build.txt).
+
+### Reproduce the ext4 run
+
+```sh
+export GOMAXPROCS=2
+make validate
+bin/updatelab system-validate -passes 4 -work-dir .lab/system-validation -out results/local
+bin/updatelab benchmark -tls -trials 10 -size 16777216 -interrupt-after 6291456 -read-delay 200us \
+  -work-dir .lab/system-validation -out results/local
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o bin/updatelab-linux-arm64 ./cmd/updatelab
+```
+
+The run used Go 1.26.12 and Linux 6.18.64 on an Intel Xeon Platinum 8573C with `GOMAXPROCS=2`. On another machine, choose `-work-dir` on the volume you want to test. The ARM64 result verifies cross-compilation. ARM64 execution and whole-machine power loss were outside this run.
+
+## Initial transfer comparison on tmpfs
 
 Seven paired trials used an 8 MiB fixture and intentionally ended the first HTTP response at 3 MiB. Both strategies verified and confirmed the same fixture. The server paced fixture reads with a 200 μs requested delay and a 32 KiB maximum chunk. Trial order alternated.
 

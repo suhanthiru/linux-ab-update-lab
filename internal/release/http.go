@@ -2,6 +2,8 @@ package release
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -117,6 +119,12 @@ type Client struct {
 }
 
 func NewClient(server string, timeout time.Duration) (*Client, error) {
+	return NewClientWithCA(server, timeout, nil)
+}
+
+// NewClientWithCA uses the supplied local CA for HTTPS fixture validation.
+// If the CA is omitted, the OS trust configuration applies.
+func NewClientWithCA(server string, timeout time.Duration, localCA []byte) (*Client, error) {
 	base, err := url.Parse(server)
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.User != nil ||
 		(base.Path != "" && base.Path != "/") || base.RawQuery != "" || base.Fragment != "" ||
@@ -132,6 +140,16 @@ func NewClient(server string, timeout time.Duration) (*Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.DisableCompression = true
+	if len(localCA) > 0 {
+		if base.Scheme != "https" {
+			return nil, errors.New("a local TLS CA requires an HTTPS origin")
+		}
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(localCA) {
+			return nil, errors.New("local TLS CA file contained no certificates")
+		}
+		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	}
 	base.Path = ""
 	return &Client{
 		base: base.String(),

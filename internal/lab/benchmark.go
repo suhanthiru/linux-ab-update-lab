@@ -8,8 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -25,14 +25,16 @@ import (
 const fixtureSeed = 2027
 
 type machine struct {
-	Go            string `json:"go"`
-	OS            string `json:"os"`
-	Architecture  string `json:"architecture"`
-	CPU           string `json:"cpu"`
-	GOMAXPROCS    int    `json:"gomaxprocs"`
-	LogicalCPU    int    `json:"logical_cpu"`
-	Filesystem    string `json:"filesystem_magic"`
-	KernelRelease string `json:"kernel_release"`
+	Go             string `json:"go"`
+	OS             string `json:"os"`
+	Architecture   string `json:"architecture"`
+	CPU            string `json:"cpu"`
+	GOMAXPROCS     int    `json:"gomaxprocs"`
+	LogicalCPU     int    `json:"logical_cpu"`
+	Filesystem     string `json:"filesystem_magic"`
+	MountSource    string `json:"mount_source,omitempty"`
+	FilesystemType string `json:"filesystem_type,omitempty"`
+	KernelRelease  string `json:"kernel_release"`
 }
 
 func environment(path string) machine {
@@ -55,6 +57,12 @@ func environment(path string) machine {
 	if err := syscall.Statfs(path, &fs); err == nil {
 		env.Filesystem = fmt.Sprintf("0x%x", uint64(fs.Type))
 	}
+	if data, err := exec.Command("findmnt", "--noheadings", "--target", path, "--output", "SOURCE,FSTYPE").Output(); err == nil {
+		fields := strings.Fields(string(data))
+		if len(fields) == 2 {
+			env.MountSource, env.FilesystemType = fields[0], fields[1]
+		}
+	}
 	return env
 }
 
@@ -63,6 +71,8 @@ type BenchmarkConfig struct {
 	Size        int64
 	InterruptAt int64
 	Delay       time.Duration
+	WorkDir     string
+	TLS         bool
 }
 
 type benchmarkRow struct {
@@ -86,6 +96,7 @@ type benchmarkReport struct {
 	InterruptAt  int64          `json:"interrupt_after_bytes"`
 	PacerChunk   int            `json:"max_read_chunk_bytes"`
 	PacerDelayUS int64          `json:"delay_per_read_us"`
+	Transport    string         `json:"transport"`
 	Rows         []benchmarkRow `json:"rows"`
 }
 
@@ -94,7 +105,7 @@ func Benchmark(ctx context.Context, out string, config BenchmarkConfig) error {
 		config.Size <= config.InterruptAt || config.Delay < 0 {
 		return errors.New("invalid benchmark configuration")
 	}
-	root, err := os.MkdirTemp("", "ab-lab-benchmark-")
+	root, err := tempWorkTree(config.WorkDir, "ab-lab-benchmark-")
 	if err != nil {
 		return err
 	}
@@ -109,11 +120,19 @@ func Benchmark(ctx context.Context, out string, config BenchmarkConfig) error {
 	report := benchmarkReport{
 		Machine: environment(root), Trials: config.Trials, Size: config.Size,
 		InterruptAt: config.InterruptAt, PacerChunk: profile.ChunkSize,
-		PacerDelayUS: config.Delay.Microseconds(),
+		PacerDelayUS: config.Delay.Microseconds(), Transport: "loopback HTTP",
+	}
+	var localTLS *fixtureTLS
+	if config.TLS {
+		localTLS, err = newFixtureTLS()
+		if err != nil {
+			return err
+		}
+		report.Transport = "loopback HTTPS with a locally trusted certificate"
 	}
 	for trial := 1; trial <= config.Trials; trial++ {
 		for _, restart := range []bool{trial%2 == 0, trial%2 != 0} {
-			row, err := runTrial(ctx, root, dist, verifier, trial, restart, profile, config)
+			row, err := runTrial(ctx, root, dist, verifier, trial, restart, profile, config, localTLS)
 			if err != nil {
 				return err
 			}
@@ -128,7 +147,7 @@ func Benchmark(ctx context.Context, out string, config BenchmarkConfig) error {
 
 func runTrial(
 	ctx context.Context, root, dist string, verifier []byte, trial int, restart bool,
-	profile release.TransferProfile, config BenchmarkConfig,
+	profile release.TransferProfile, config BenchmarkConfig, localTLS *fixtureTLS,
 ) (benchmarkRow, error) {
 	mode := "resume"
 	if restart {
@@ -138,9 +157,13 @@ func runTrial(
 	if err := store.Init(verifier); err != nil {
 		return benchmarkRow{}, err
 	}
-	server := httptest.NewServer(release.Handler(dist, profile))
+	server := fixtureServer(release.Handler(dist, profile), localTLS)
 	defer server.Close()
-	client, err := release.NewClient(server.URL, 30*time.Second)
+	var trusted []byte
+	if localTLS != nil {
+		trusted = localTLS.certPEM
+	}
+	client, err := release.NewClientWithCA(server.URL, 30*time.Second, trusted)
 	if err != nil {
 		return benchmarkRow{}, err
 	}
@@ -189,6 +212,15 @@ func fixture(root string, size int64) (string, []byte, error) {
 }
 
 func millis(duration time.Duration) float64 { return float64(duration) / float64(time.Millisecond) }
+
+func tempWorkTree(parent, pattern string) (string, error) {
+	if parent != "" {
+		if err := os.MkdirAll(parent, 0o700); err != nil {
+			return "", err
+		}
+	}
+	return os.MkdirTemp(parent, pattern)
+}
 
 func writeJSON(out, filename string, value any) error {
 	if err := os.MkdirAll(out, 0o700); err != nil {

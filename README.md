@@ -11,9 +11,10 @@ make validate
 make demo
 make compare
 make crash-matrix
+make validate-system
 ```
 
-`make validate` runs normal, vet, and race checks, then builds the CLI and executes the demo, a two-pair transfer smoke benchmark, and the process matrix. The standalone compare target runs seven paired trials with a larger fixture. The Make targets write to `results/local/`, which is ignored by Git. Inspect [benchmark-summary.md](benchmark-summary.md) and the committed [results](results/) for a measured run.
+`make validate` runs normal, vet, and race checks, then builds the CLI and executes the demo, a two-pair transfer smoke benchmark, and the process matrices. The standalone compare target runs seven paired trials with a larger fixture. The Make targets write to `results/local/`, which is ignored by Git. Inspect the measured results and reproducing commands in [benchmark-summary.md](benchmark-summary.md).
 
 The demo interrupts a transfer at 128 KiB, then resumes. It updates two canaries out of eight devices, deliberately fails the second canary's health check, and records the resulting rollback and six held devices. A healthy retry confirms the fixture on all eight devices. Review `results/local/demo.json` for each outcome.
 
@@ -38,6 +39,21 @@ bin/updatelab status -device .lab/device-01
 ```
 
 A failed health check exits nonzero after marking a rollback. The update command prints attempt and phase events as NDJSON to stderr and the resulting checkpoint and byte counts to stdout. Use `bin/updatelab recover -device .lab/device-01` after an interrupted attempt to inspect or reconcile the durable state. A resumed update can then use the same origin. `-attempts` enables bounded retry after transient artifact transfer failures.
+
+### Run the isolated Linux system validation
+
+`make validate-system` runs four passes through all nine checkpoints. A supervisor waits for the CLI event emitted after the checkpoint operation, sends SIGKILL, and launches new recovery and update processes. Even passes first install a baseline on slot B. The system run also confirms eight successive releases with individually launched HTTPS origins and an ephemeral local certificate, verifies both slots across upgrades, and checks that an untrusted HTTPS endpoint leaves the device unchanged.
+
+Choose a scratch directory on the filesystem you want to evaluate. The suite removes its own temporary fixture trees after each run, including its temporary HTTPS key. `findmnt`, when installed, records the backing mount and filesystem from the actual scratch directory.
+
+```sh
+bin/updatelab system-validate -passes 4 -work-dir .lab/system-validation -out results/local
+bin/updatelab benchmark -tls -trials 10 -size 16777216 -interrupt-after 6291456 -read-delay 200us \
+  -work-dir .lab/system-validation -out results/local
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o bin/updatelab-linux-arm64 ./cmd/updatelab
+```
+
+The fixture origin defaults to loopback HTTP. For an HTTPS origin supply PEM files with `serve -tls-cert ... -tls-key ...` and provision the corresponding local public CA file through `update -tls-ca ...`. Release trust and HTTPS connection trust use separate local identities. Standard TLS verification uses the certificate's loopback IP address and validates the supplied trust configuration.
 
 ## State and transfer design
 
@@ -69,4 +85,4 @@ stateDiagram-v2
 | Candidate fails its health check | Restore the confirmed slot and remove the trial payload |
 | Candidate exits before durable confirmation | Reconcile from the checkpoint using the process matrix |
 
-The default fixture origin uses HTTP on a literal loopback address. The client also accepts loopback HTTPS and uses the system TLS verification configuration. Payloads are bounded, inert files. The fixture emulator models an activation selection and a health callback. It has no production bootloader, updater trust lifecycle, or physical power-loss test. The process matrix exercises exits at named boundaries on the reported filesystem.
+Payloads are bounded, inert files. The fixture emulator models activation selection and a health callback. The ext4 run covers process death and relaunch with the Linux kernel still running. Physical power loss, an embedded bootloader, key rotation, and ARM64 execution remain unmeasured.

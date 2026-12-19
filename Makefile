@@ -2,7 +2,7 @@ GO ?= go
 BIN := bin/updatelab
 OUT ?= results/local
 
-.PHONY: build test vet race demo compare crash-matrix validate clean
+.PHONY: build test vet race demo compare crash-matrix validate validate-system clean
 
 build:
 	mkdir -p bin
@@ -30,6 +30,10 @@ validate: test vet race build
 	./$(BIN) demo -out $(OUT)
 	./$(BIN) benchmark -trials 2 -size 1048576 -interrupt-after 393216 -read-delay 0 -out $(OUT)
 	./$(BIN) crash-matrix -out $(OUT)
+	./$(BIN) system-validate -passes 2 -work-dir .lab/system-validation -out $(OUT)
+
+validate-system: build
+	./$(BIN) system-validate -passes 4 -work-dir .lab/system-validation -out $(OUT)
 
 clean:
 	rm -f $(BIN)
